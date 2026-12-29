@@ -1,0 +1,54 @@
+/** @jsxImportSource ./src/lib/teact */
+import { updatePeerColors } from './src/util/theme';
+import switchTheme from './src/util/switchTheme';
+import './src/global/init';
+import TeactDOM from './src/lib/teact/teact-dom';
+import { getActions, getGlobal, setGlobal, addActionHandler } from './src/global';
+import { selectTabState } from './src/global/selectors';
+import { initGlobal } from './src/util/init';
+import { initLocalization, loadFallbackPack } from './src/util/localization';
+import { requestMutation } from './src/lib/fasterdom/fasterdom';
+import './src/assets/fonts/roboto.css';
+import './src/components/main/Main.scss';
+import './src/global/actions/ui/messages';
+import './src/global/actions/ui/chats';
+import './src/global/actions/ui/mediaViewer';
+import MiddleColumn from './src/components/middle/MiddleColumn';
+import ModalContainer from './src/components/modals/ModalContainer';
+import Wallpaper from './src/components/common/Wallpaper';
+import './src/styles/index.scss';
+
+async function start() {
+  await initGlobal();
+  getActions().init();
+  await import('./src/global/actions/ui/misc');
+  await loadFallbackPack();
+  await initLocalization('en',false);
+  const mode = 'time';
+  const g=structuredClone(getGlobal()), tab=selectTabState(g);
+  const id='-3456';
+  g.sharedState.settings.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  g.currentUserId='1';
+  g.lastSyncTime=Date.now();
+  g.users.byId=Object.fromEntries(['You','Sofia','Leo','Mia'].map((firstName,i)=>[String(i+1),{id:String(i+1),firstName,type:'userTypeRegular',isSelf:i===0}]));
+  g.chats.byId[id]={id,type:'chatTypeBasicGroup',title:'Studio Club',membersCount:4};
+  const texts=['Can we find a time for our call?', 'I’m in New York this week.', 'Dubai here. How about Friday?'];
+  const ids=texts.map((_,i)=>i+1);
+  g.messages.byChatId[id]={byId:Object.fromEntries(texts.map((text,i)=>[i+1,{id:i+1,chatId:id,isForwardingAllowed:true, senderId:['2','3','4','2','1'][i],isOutgoing:i===4,date:Math.floor(Date.now()/1000)-240+i*40,content:{text:{text}}}])),threadsById:{'-1':{threadInfo:{chatId:id,threadId:-1,lastMessageId:ids.length},readState:{lastReadInboxMessageId:ids.length,lastReadOutboxMessageId:ids.length},localState:{firstMessageId:1,listedIds:ids,lastViewportIds:ids}}}};
+  g.chats.lastMessageIds[id]=ids.length;
+  tab.messageLists=[{type:'thread',chatId:id,threadId:-1}];
+  tab.tabThreads[id]={'-1':{viewportIds:ids}};
+  tab.isLeftColumnShown=false;
+  tab.uiReadyState=2;
+  for (const key of ['animateMessageSending','changeBrowserModalState','updateBrowserCachedPosition','updateBrowserCachedSize','showNotification','loadReactors','loadMoreProfilePhotos','loadPeerSettings','loadFullChat','loadMessages','loadChat','loadCountryList','loadViewportMessages','loadScheduledHistory','sendMessageAction','sendTyping','loadPinnedMessages','loadChatSettings','loadFullUser','loadRecentEmoji','loadChatTopPeers','loadUser','loadMoreMembers','loadChatMembers','loadContactList','loadDrafts']) if(!getActions()[key]) addActionHandler(key,()=>{});
+  setGlobal(g);
+  Object.assign(window,{getGlobal,getActions,selectTabState,setGlobal,outputs:[]});
+  addActionHandler('sendMessage',(g,a,p)=>{window.outputs.push(p)});
+  document.documentElement.classList.remove('initial');
+  updatePeerColors({});
+  switchTheme(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',false);
+  document.body.replaceChildren(document.getElementById("portals")!);
+  document.body.classList.add(innerWidth<600?'is-touch-env':'is-pointer-env');
+  requestMutation(()=>TeactDOM.render(<Wallpaper id="Main" className="narrow-message-list" chatId={id} containerRef={{current:undefined}}><MiddleColumn leftColumnRef={{current:undefined}} isMobile={innerWidth<600} onPlayerPaneStateChange={()=>{}}/><ModalContainer/></Wallpaper>,document.body));
+}
+start().catch(e=>console.error(e.stack));
